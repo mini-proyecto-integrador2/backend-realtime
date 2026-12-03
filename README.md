@@ -70,6 +70,9 @@ Sin token válido, o si el usuario no tiene perfil, la conexión se rechaza con 
 | Evento | `sala:salir` | — | `{ ok }` |
 | Evento | `chat:mensaje` | `{ texto }` (1 a 500 caracteres) | `{ ok, mensaje }`; además todos los de la misma sala reciben `chat:mensaje` con el mensaje |
 | Evento (servidor) | `sala:presencia` | — | `{ salaId, participantes: [{ uid, username }] }` cada vez que alguien entra o sale |
+| Evento | `rtc:config`, `rtc:unirse`, `rtc:salir`, `rtc:estado` | ver docs | Videollamada (TS-03): servidores ICE, entrar y salir de la llamada, estado de cámara y micrófono |
+| Evento | `rtc:oferta`, `rtc:respuesta`, `rtc:candidato` | `{ para, sdp }` / `{ para, candidato }` | Se retransmiten al destinatario como `{ de, usuario, sdp \| candidato }` |
+| Evento (servidor) | `rtc:entro`, `rtc:salio` | — | Alguien entró o salió de la videollamada |
 
 ## Modelo en Firestore
 
