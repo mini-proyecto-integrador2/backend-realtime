@@ -67,6 +67,7 @@ function vaciarSala(io: Server, salaId: string) {
     const s = io.sockets.sockets.get(id)
     if (!s) continue
     ;(s.data as DatosSocket).salaId = undefined
+    ;(s.data as { enLlamada?: boolean }).enLlamada = false
     s.leave(canal)
   }
 }
