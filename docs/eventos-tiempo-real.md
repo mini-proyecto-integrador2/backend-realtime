@@ -59,6 +59,52 @@ Cada sala es un canal (`sala:{id}`). Los mensajes y los avisos solo llegan a qui
 4. **Editar el nombre:** `PATCH /api/salas/:id`; con respuesta 200, emitir `sala:actualizada`.
 5. **Eliminar la sala:** `DELETE /api/salas/:id`; con respuesta 204, emitir `sala:eliminada` y volver al dashboard.
 
-## Pendiente
+## Videollamada: señalización WebRTC (TS-03)
 
-Señalización de WebRTC (ofertas SDP y candidatos ICE): se documenta en el Sprint 4.
+El video y el audio viajan **directo entre los navegadores** (P2P, en malla: cada persona se conecta con todas las demás). Este servidor solo retransmite las ofertas SDP, las respuestas y los candidatos ICE. Hay que estar dentro de una sala (`sala:unirse`) antes de usar estos eventos.
+
+Cada participante se identifica por el `id` de su conexión (`socket.id`), que aparece en `rtc:*`. Una persona con dos pestañas abiertas cuenta como dos participantes.
+
+### Tipos
+
+| Tipo | Forma |
+|---|---|
+| Participante de la llamada | `{ id, usuario: Autor, camara: boolean, microfono: boolean }` |
+| Servidor ICE | `{ urls: string \| string[], username?, credential? }` |
+
+### Eventos que envía el cliente
+
+| Evento | Datos | Respuesta (ack) | Errores |
+|---|---|---|---|
+| `rtc:config` | ninguno | `{ ok: true, iceServers }` | |
+| `rtc:unirse` | `{ camara, microfono }` | `{ ok: true, yo, participantes }`. `participantes` son quienes ya estaban en la llamada. | `NOT_IN_ROOM`, `CALL_FULL`, `UNAVAILABLE` |
+| `rtc:salir` | ninguno | `{ ok: true }` | |
+| `rtc:estado` | `{ camara, microfono }` | `{ ok: true }` | `NOT_IN_CALL` |
+| `rtc:oferta` | `{ para, sdp }` | `{ ok: true }` | `NOT_IN_CALL`, `PEER_NOT_FOUND`, `VALIDATION_ERROR` |
+| `rtc:respuesta` | `{ para, sdp }` | `{ ok: true }` | `NOT_IN_CALL`, `PEER_NOT_FOUND`, `VALIDATION_ERROR` |
+| `rtc:candidato` | `{ para, candidato }` | `{ ok: true }` | `NOT_IN_CALL`, `PEER_NOT_FOUND`, `VALIDATION_ERROR` |
+
+`para` es el `id` del destinatario. `sdp` es el objeto `RTCSessionDescriptionInit` (`{ type, sdp }`) y `candidato` el `RTCIceCandidateInit`. Solo se retransmite entre dos personas que estén en la misma sala y en la llamada; el SDP puede tener hasta 20 000 caracteres y el candidato hasta 2 000.
+
+### Eventos que envía el servidor
+
+| Evento | Datos | Cuándo |
+|---|---|---|
+| `rtc:entro` | Participante | Alguien entró a la llamada. Llega a los que ya estaban, no a quien entró. |
+| `rtc:oferta` | `{ de, usuario, sdp }` | Otro participante te envía su oferta. |
+| `rtc:respuesta` | `{ de, usuario, sdp }` | Otro participante responde a tu oferta. |
+| `rtc:candidato` | `{ de, usuario, candidato }` | Otro participante te envía un candidato ICE. |
+| `rtc:estado` | `{ id, camara, microfono }` | Alguien encendió o apagó su cámara o micrófono. |
+| `rtc:salio` | `{ id, usuario }` | Alguien salió de la llamada, salió de la sala o se desconectó. Hay que cerrar la conexión con ese `id`. |
+
+### Orden de la conexión
+
+1. El cliente pide `rtc:config`, obtiene sus cámara y micrófono (`getUserMedia`) y emite `rtc:unirse`.
+2. Quien entra **crea una `RTCPeerConnection` por cada persona** de `participantes` y les envía una `rtc:oferta`. Los que ya estaban esperan: al recibir `rtc:entro` solo preparan la conexión y la crean al llegar la oferta.
+3. Quien recibe una oferta responde con `rtc:respuesta`.
+4. Ambos se intercambian los candidatos ICE con `rtc:candidato` a medida que aparecen.
+5. Al salir de la sala (`rtc:salir`, `sala:salir` o cierre de la pestaña) los demás reciben `rtc:salio`, cierran esa conexión y quitan su recuadro. Al cerrar, cada cliente apaga su cámara y micrófono (`track.stop()`).
+
+### STUN y TURN
+
+El servidor entrega los servidores ICE con `rtc:config`, tomados de variables de entorno (nunca del repositorio): `STUN_URLS`, `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`. STUN basta cuando las personas están en redes que permiten la conexión directa; TURN retransmite el video cuando una red la bloquea (por ejemplo datos móviles frente a Wi-Fi de la universidad). El máximo de personas por llamada es `RTC_MAX_PARTICIPANTES` (6 por defecto).
