@@ -1,7 +1,7 @@
 import type { Server, Socket } from 'socket.io'
 import { auth } from '../config/firebase'
 import { type Autor, guardarMensaje, obtenerSala, obtenerUsername } from './datos'
-import { registrarWebRTC } from './webrtc'
+import { registrarWebRTC, salirDeLlamada } from './webrtc'
 
 const RE_ID = /^[A-Z]{3}-\d{4}$/
 const TEXTO_MAX = 500
@@ -53,6 +53,7 @@ async function salirDeSala(io: Server, socket: Socket) {
   const datos = socket.data as DatosSocket
   if (!datos.salaId) return
   const salaId = datos.salaId
+  salirDeLlamada(io, socket) // TS-03: los demás cierran su conexión con quien sale
   await socket.leave(nombreCanal(salaId))
   datos.salaId = undefined
   await avisarPresencia(io, salaId)
@@ -152,6 +153,7 @@ export function registrarEventos(io: Server, socket: Socket) {
   })
 
   socket.on('disconnect', async () => {
+    salirDeLlamada(io, socket)
     if (datos.salaId) await avisarPresencia(io, datos.salaId)
   })
 }
