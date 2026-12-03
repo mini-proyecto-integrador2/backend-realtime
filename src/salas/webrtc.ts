@@ -94,4 +94,14 @@ export function registrarWebRTC(io: Server, socket: Socket) {
     salirDeLlamada(io, socket)
     if (typeof responder === 'function') responder({ ok: true })
   })
+
+  // Cámara y micrófono encendidos/apagados, para que los demás lo muestren en el recuadro.
+  socket.on('rtc:estado', (cuerpo: { camara?: boolean; microfono?: boolean }, responder?: Respuesta) => {
+    const ok = typeof responder === 'function' ? responder : () => {}
+    if (!d.enLlamada || !d.salaId) return ok(error('NOT_IN_CALL', 'Primero entra a la videollamada.'))
+    d.camara = !!cuerpo?.camara
+    d.microfono = !!cuerpo?.microfono
+    socket.to(canal(d.salaId)).emit('rtc:estado', { id: socket.id, camara: d.camara, microfono: d.microfono })
+    ok({ ok: true })
+  })
 }
