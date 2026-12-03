@@ -104,4 +104,28 @@ export function registrarWebRTC(io: Server, socket: Socket) {
     socket.to(canal(d.salaId)).emit('rtc:estado', { id: socket.id, camara: d.camara, microfono: d.microfono })
     ok({ ok: true })
   })
+
+  // Retransmite un mensaje de señalización al destinatario, solo si ambos están en la misma llamada.
+  const retransmitir = (evento: 'rtc:oferta' | 'rtc:respuesta' | 'rtc:candidato', campo: 'sdp' | 'candidato') => {
+    socket.on(evento, (cuerpo: { para?: string; [k: string]: unknown }, responder?: Respuesta) => {
+      const ok = typeof responder === 'function' ? responder : () => {}
+      if (!d.enLlamada || !d.salaId) return ok(error('NOT_IN_CALL', 'Primero entra a la videollamada.'))
+      const para = String(cuerpo?.para ?? '')
+      const destino = io.sockets.sockets.get(para)
+      const dd = destino && datosDe(destino)
+      if (!destino || !dd || dd.salaId !== d.salaId || !dd.enLlamada || destino.id === socket.id) {
+        return ok(error('PEER_NOT_FOUND', 'Esa persona ya no está en la videollamada.'))
+      }
+      const carga = cuerpo[campo]
+      const limite = campo === 'sdp' ? MAX_SDP : MAX_CANDIDATO
+      if (!carga || typeof carga !== 'object' || JSON.stringify(carga).length > limite) {
+        return ok(error('VALIDATION_ERROR', 'Los datos de conexión no son válidos.'))
+      }
+      destino.emit(evento, { de: socket.id, usuario: d.usuario, [campo]: carga })
+      ok({ ok: true })
+    })
+  }
+  retransmitir('rtc:oferta', 'sdp')
+  retransmitir('rtc:respuesta', 'sdp')
+  retransmitir('rtc:candidato', 'candidato')
 }
