@@ -1,6 +1,7 @@
 import type { Server, Socket } from 'socket.io'
 import { auth } from '../config/firebase'
 import { type Autor, guardarMensaje, obtenerSala, obtenerUsername } from './datos'
+import { registrarWebRTC } from './webrtc'
 
 const RE_ID = /^[A-Z]{3}-\d{4}$/
 const TEXTO_MAX = 500
@@ -71,6 +72,7 @@ function vaciarSala(io: Server, salaId: string) {
 
 export function registrarEventos(io: Server, socket: Socket) {
   const datos = socket.data as DatosSocket
+  registrarWebRTC(io, socket) // TS-03: señalización de la videollamada
 
   // Unirse validando el ID de la sala contra Firestore.
   socket.on('sala:unirse', async (cuerpo: { salaId?: string }, responder?: Respuesta) => {
