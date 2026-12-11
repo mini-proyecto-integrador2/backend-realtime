@@ -1,7 +1,7 @@
 import type { Server, Socket } from 'socket.io'
 import { auth } from '../config/firebase'
 import { type Autor, guardarMensaje, obtenerSala, obtenerUsername } from './datos'
-import { registrarWebRTC, salirDeLlamada } from './webrtc'
+import { olvidarPresentador, registrarWebRTC, salirDeLlamada } from './webrtc'
 
 const RE_ID = /^[A-Z]{3}-\d{4}$/
 const TEXTO_MAX = 500
@@ -67,9 +67,11 @@ function vaciarSala(io: Server, salaId: string) {
     const s = io.sockets.sockets.get(id)
     if (!s) continue
     ;(s.data as DatosSocket).salaId = undefined
-    ;(s.data as { enLlamada?: boolean }).enLlamada = false
+    ;(s.data as { enLlamada?: boolean; pantalla?: boolean }).enLlamada = false
+    ;(s.data as { pantalla?: boolean }).pantalla = false
     s.leave(canal)
   }
+  olvidarPresentador(salaId) // US-14
 }
 
 export function registrarEventos(io: Server, socket: Socket) {

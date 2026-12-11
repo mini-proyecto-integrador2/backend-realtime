@@ -93,6 +93,49 @@ servidor.listen(0, async () => {
   const est = await pEstado
   prueba('cambio de cámara/micrófono llega a los demás', est?.id === b.id && est.camara === false && est.microfono === false)
 
+  // US-13: se puede enviar solo lo que cambió; lo demás se conserva.
+  const pParcial = esperar(a, 'rtc:estado')
+  const rParcial = await emitir(b, 'rtc:estado', { microfono: true })
+  const parcial = await pParcial
+  prueba('US-13: cambio parcial (solo micrófono) conserva la cámara', rParcial.ok && parcial?.microfono === true && parcial.camara === false)
+  const malEstado = await emitir(b, 'rtc:estado', { microfono: 'si' })
+  prueba('US-13: estado con datos incorrectos se rechaza (VALIDATION_ERROR)', malEstado.error?.code === 'VALIDATION_ERROR')
+
+  // US-14: compartir pantalla. Solo una persona a la vez; los demás reciben el aviso.
+  const pPres = esperar(b, 'rtc:pantalla')
+  const rPres = await emitir(a, 'rtc:pantalla', { activa: true })
+  const pres = await pPres
+  prueba('US-14: Ana presenta y los demás reciben rtc:pantalla activa', rPres.ok && pres?.id === a.id && pres.activa === true && pres.usuario.username === 'ana')
+  const ocupada = await emitir(b, 'rtc:pantalla', { activa: true })
+  prueba('US-14: si Ana presenta, Beto no puede presentar (SCREEN_IN_USE)', ocupada.error?.code === 'SCREEN_IN_USE' && ocupada.error.message.includes('ana'))
+  const malPantalla = await emitir(b, 'rtc:pantalla', { activa: 'si' })
+  prueba('US-14: pantalla con datos incorrectos se rechaza (VALIDATION_ERROR)', malPantalla.error?.code === 'VALIDATION_ERROR')
+
+  // Quien entra tarde recibe el estado completo: cámara, micrófono y quién presenta.
+  const tardio = await conectar('fer', puerto)
+  await emitir(tardio, 'sala:unirse', { salaId: 'ABC-1234' })
+  const rTarde = await emitir(tardio, 'rtc:unirse', { camara: true, microfono: true })
+  const betoVisto = rTarde.participantes.find((x: any) => x.id === b.id)
+  prueba('quien entra tarde recibe el estado de todos (Beto: cámara apagada, micrófono encendido)', betoVisto?.camara === false && betoVisto.microfono === true)
+  prueba('quien entra tarde sabe quién está presentando', rTarde.presentando === a.id && rTarde.participantes.find((x: any) => x.id === a.id)?.pantalla === true)
+  await emitir(tardio, 'rtc:salir'); tardio.disconnect()
+
+  const pFin = esperar(b, 'rtc:pantalla')
+  await emitir(a, 'rtc:pantalla', { activa: false })
+  const fin = await pFin
+  prueba('US-14: al dejar de presentar los demás reciben activa: false', fin?.id === a.id && fin.activa === false)
+  const rBeto = await emitir(b, 'rtc:pantalla', { activa: true })
+  prueba('US-14: cuando Ana termina, Beto ya puede presentar', rBeto.ok === true)
+  const pFinBeto = esperar(a, 'rtc:pantalla')
+  const pSalioBeto = esperar(a, 'rtc:salio')
+  await emitir(b, 'rtc:salir')
+  const finBeto = await pFinBeto
+  prueba('US-14: si quien presenta sale, la presentación termina para todos', finBeto?.id === b.id && finBeto.activa === false && (await pSalioBeto)?.id === b.id)
+  const rAna2 = await emitir(a, 'rtc:pantalla', { activa: true })
+  await emitir(a, 'rtc:pantalla', { activa: false })
+  prueba('US-14: al salir el presentador se libera la pantalla', rAna2.ok === true)
+  await emitir(b, 'rtc:unirse', { camara: false, microfono: true })
+
   const pSalio = esperar(a, 'rtc:salio')
   c.disconnect()
   const salio = await pSalio
