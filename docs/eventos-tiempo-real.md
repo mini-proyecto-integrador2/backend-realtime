@@ -43,7 +43,7 @@ Reglas:
 | Evento | Datos | Cuándo |
 |---|---|---|
 | `chat:mensaje` | `Mensaje` | Cada mensaje nuevo, a **todos** los de la sala, incluido quien lo envió. Evita duplicados comparando `id`. |
-| `sala:presencia` | `{ salaId, participantes: Autor[] }` | Alguien entra, sale o se desconecta. Sin repetir a quien tenga varias pestañas. |
+| `sala:presencia` | `{ salaId, participantes: (Autor & { enLlamada: boolean })[] }` | Alguien entra, sale o se desconecta del salón, y también cuando alguien entra o sale de la videollamada (Sprint 6). Sin repetir a quien tenga varias pestañas; `enLlamada` es true si alguna de sus pestañas está en la llamada. |
 | `sala:actualizada` | `{ sala }` | El anfitrión cambió el nombre. No llega a quien emitió el aviso, que ya recibe la sala en su ack. |
 | `sala:eliminada` | `{ salaId }` | El anfitrión eliminó la sala. No llega a quien emitió el aviso. Tras recibirlo, el cliente ya no está en la sala. |
 

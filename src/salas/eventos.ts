@@ -1,7 +1,7 @@
 import type { Server, Socket } from 'socket.io'
 import { auth } from '../config/firebase'
 import { type Autor, guardarMensaje, obtenerSala, obtenerSalaConAcceso, obtenerUsername } from './datos'
-import { olvidarPresentador, registrarWebRTC, salirDeLlamada } from './webrtc'
+import { cuandoCambieLaLlamada, olvidarPresentador, registrarWebRTC, salirDeLlamada } from './webrtc'
 
 const RE_ID = /^[A-Z]{3}-\d{4}$/
 const TEXTO_MAX = 500
@@ -35,12 +35,19 @@ export function exigirToken(io: Server) {
 }
 
 // Lista de usuarios conectados a una sala, sin repetir a quien tenga varias pestañas abiertas.
-async function presencia(io: Server, salaId: string): Promise<Autor[]> {
+// Sprint 6: cada persona del salón trae enLlamada (true si alguna de sus pestañas está en la videollamada),
+// para que quien aún no entra vea cuántas personas están en la llamada.
+type Presente = Autor & { enLlamada: boolean }
+
+async function presencia(io: Server, salaId: string): Promise<Presente[]> {
   const sockets = await io.in(nombreCanal(salaId)).fetchSockets()
-  const unicos = new Map<string, Autor>()
+  const unicos = new Map<string, Presente>()
   for (const s of sockets) {
-    const u = (s.data as DatosSocket).usuario
-    if (u) unicos.set(u.uid, u)
+    const datos = s.data as DatosSocket & { enLlamada?: boolean }
+    const u = datos.usuario
+    if (!u) continue
+    const previo = unicos.get(u.uid)
+    unicos.set(u.uid, { ...u, enLlamada: !!previo?.enLlamada || !!datos.enLlamada })
   }
   return [...unicos.values()]
 }
@@ -48,6 +55,11 @@ async function presencia(io: Server, salaId: string): Promise<Autor[]> {
 async function avisarPresencia(io: Server, salaId: string) {
   io.to(nombreCanal(salaId)).emit('sala:presencia', { salaId, participantes: await presencia(io, salaId) })
 }
+
+// Sprint 6: cuando alguien entra o sale de la videollamada, el salón recibe la presencia actualizada (con enLlamada).
+cuandoCambieLaLlamada((io, salaId) => {
+  avisarPresencia(io, salaId).catch((e) => console.error('Error al avisar la presencia:', e))
+})
 
 async function salirDeSala(io: Server, socket: Socket) {
   const datos = socket.data as DatosSocket
