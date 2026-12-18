@@ -2,6 +2,7 @@ import { io } from "socket.io-client";
 
 const URL = process.env.REALTIME_URL || "https://salon-estudio-realtime.onrender.com";
 const { TOKEN_1, TOKEN_2, SALA_A, SALA_B } = process.env;
+const API = process.env.API_URL || "https://backend-api-aodp.onrender.com/api";
 
 let fallos = 0;
 const verificar = (nombre, condicion, detalle = "") => {
@@ -19,6 +20,14 @@ const conectar = (token) =>
       resolve({ error: e.message });
     });
   });
+
+const unirsePorApi = async (token, salaId) => {
+  const r = await fetch(`${API}/salas/${salaId}/unirse`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return r.status;
+};
 
 // 1. Sin token la conexión se rechaza.
 const sinToken = await conectar("");
@@ -40,7 +49,11 @@ a1.on("sala:presencia", (p) => {
   presenciaA1 = p;
 });
 
-// 3. Unirse y presencia.
+// 3. Unirse y presencia. El usuario 2 debe ser miembro: se une primero por la API.
+const unionA = await unirsePorApi(TOKEN_2, SALA_A);
+const unionB = await unirsePorApi(TOKEN_2, SALA_B);
+verificar("Usuario 2 se une a las salas por la API", unionA === 200 && unionB === 200, `${unionA}/${unionB}`);
+
 const r1 = await emitir(a1, "sala:unirse", { salaId: SALA_A });
 const r2 = await emitir(a2, "sala:unirse", { salaId: SALA_A });
 const r3 = await emitir(b2, "sala:unirse", { salaId: SALA_B });
@@ -63,7 +76,18 @@ verificar("Mensaje vacío rechazado", vacio.error?.code === "VALIDATION_ERROR");
 const largo = await emitir(a1, "chat:mensaje", { texto: "x".repeat(501) });
 verificar("Mensaje de más de 500 caracteres rechazado", largo.error?.code === "VALIDATION_ERROR");
 
-// 6. Desconexión.
+// 6. Límite de mensajes: se espera a que se vacíe la ventana de 10 s y se envían 10 seguidos (máximo 8).
+await esperar(10500);
+const rafaga = await Promise.all(
+  Array.from({ length: 10 }, (_, i) => emitir(a1, "chat:mensaje", { texto: `Ráfaga ${i + 1}` }))
+);
+const aceptados = rafaga.filter((r) => r.ok).length;
+const limitados = rafaga.filter((r) => r.error?.code === "RATE_LIMITED").length;
+verificar("Ráfaga de 10 mensajes: 8 aceptados y 2 limitados", aceptados === 8 && limitados === 2, `${aceptados} aceptados, ${limitados} limitados`);
+verificar("El error de límite trae mensaje claro", rafaga.some((r) => r.error?.message?.includes("demasiado rápido")));
+verificar("La conexión sigue activa tras el límite", a1.connected);
+
+// 7. Desconexión.
 a2.close();
 await esperar(1500);
 verificar("Al desconectarse alguien, la presencia se actualiza", presenciaA1?.participantes.length === 1);
