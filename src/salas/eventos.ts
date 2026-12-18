@@ -99,7 +99,11 @@ export function registrarEventos(io: Server, socket: Socket) {
   })
 
   socket.on('sala:salir', async (_cuerpo?: unknown, responder?: Respuesta) => {
-    await salirDeSala(io, socket)
+    try {
+      await salirDeSala(io, socket)
+    } catch (e) {
+      console.error('Error al salir de la sala:', e)
+    }
     if (typeof responder === 'function') responder({ ok: true })
   })
 
@@ -156,7 +160,11 @@ export function registrarEventos(io: Server, socket: Socket) {
   })
 
   socket.on('disconnect', async () => {
-    salirDeLlamada(io, socket)
-    if (datos.salaId) await avisarPresencia(io, datos.salaId)
+    try {
+      salirDeLlamada(io, socket)
+      if (datos.salaId) await avisarPresencia(io, datos.salaId)
+    } catch (e) {
+      console.error('Error al desconectar:', e)
+    }
   })
 }
