@@ -32,6 +32,17 @@ export async function obtenerSala(id: string): Promise<Sala | null> {
   return sala
 }
 
+// Para validar permisos: devuelve la sala y si el usuario es anfitrión o miembro, sin exponer la lista de miembros.
+export async function obtenerSalaConAcceso(
+  id: string,
+  uid: string,
+): Promise<{ sala: Sala; autorizado: boolean } | null> {
+  const doc = await db.collection('rooms').doc(id).get()
+  if (!doc.exists) return null
+  const { miembros, ...sala } = doc.data() as Sala & { miembros?: string[] }
+  return { sala, autorizado: sala.anfitrion.uid === uid || (miembros ?? []).includes(uid) }
+}
+
 export async function obtenerUsername(uid: string): Promise<string | null> {
   const doc = await db.collection('users').doc(uid).get()
   return doc.exists ? ((doc.data() as { username?: string }).username ?? null) : null

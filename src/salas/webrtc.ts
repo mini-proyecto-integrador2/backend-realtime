@@ -80,15 +80,17 @@ export function salirDeLlamada(io: Server, socket: Socket) {
 export function registrarWebRTC(io: Server, socket: Socket) {
   const d = datosDe(socket)
 
-  // El cliente pide los servidores STUN/TURN para crear sus RTCPeerConnection.
   socket.on('rtc:config', (_c: unknown, responder?: Respuesta) => {
-    if (typeof responder === 'function') responder({ ok: true, iceServers: servidoresIce() })
+    if (typeof responder !== 'function') return
+    if (!d.salaId) return responder(error('NOT_IN_ROOM', 'Primero entra a una sala.'))
+    responder({ ok: true, iceServers: servidoresIce() })
   })
 
   // Entrar a la videollamada de la sala actual. Devuelve a quienes ya están: quien entra les envía la oferta.
   socket.on('rtc:unirse', async (cuerpo: { camara?: boolean; microfono?: boolean }, responder?: Respuesta) => {
     const ok = typeof responder === 'function' ? responder : () => {}
     if (!d.salaId) return ok(error('NOT_IN_ROOM', 'Primero entra a una sala.'))
+      if (d.enLlamada) return ok(error('ALREADY_IN_CALL', 'Ya estás en la videollamada.'))
     try {
       const presentes = await enLaLlamada(io, d.salaId)
       if (!d.enLlamada && presentes.length >= MAX_PARTICIPANTES) {

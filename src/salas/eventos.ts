@@ -1,6 +1,6 @@
 import type { Server, Socket } from 'socket.io'
 import { auth } from '../config/firebase'
-import { type Autor, guardarMensaje, obtenerSala, obtenerUsername } from './datos'
+import { type Autor, guardarMensaje, obtenerSala, obtenerSalaConAcceso, obtenerUsername } from './datos'
 import { olvidarPresentador, registrarWebRTC, salirDeLlamada } from './webrtc'
 
 const RE_ID = /^[A-Z]{3}-\d{4}$/
@@ -78,14 +78,16 @@ export function registrarEventos(io: Server, socket: Socket) {
   const datos = socket.data as DatosSocket
   registrarWebRTC(io, socket) // TS-03: señalización de la videollamada
 
-  // Unirse validando el ID de la sala contra Firestore.
+  // Unirse validando el ID de la sala contra Firestore. Solo entran el anfitrión y quienes se unieron por la API.
   socket.on('sala:unirse', async (cuerpo: { salaId?: string }, responder?: Respuesta) => {
     const ok = typeof responder === 'function' ? responder : () => {}
     const salaId = String(cuerpo?.salaId ?? '').trim().toUpperCase()
     if (!RE_ID.test(salaId)) return ok(error('ROOM_NOT_FOUND', 'No existe una sala con ese ID.'))
     try {
-      const sala = await obtenerSala(salaId)
-      if (!sala) return ok(error('ROOM_NOT_FOUND', 'No existe una sala con ese ID.'))
+      const acceso = await obtenerSalaConAcceso(salaId, datos.usuario.uid)
+      if (!acceso) return ok(error('ROOM_NOT_FOUND', 'No existe una sala con ese ID.'))
+      if (!acceso.autorizado) return ok(error('FORBIDDEN', 'Únete a la sala para entrar a su chat.'))
+      const { sala } = acceso
       if (datos.salaId && datos.salaId !== salaId) await salirDeSala(io, socket)
       await socket.join(nombreCanal(salaId))
       datos.salaId = salaId
@@ -108,15 +110,18 @@ export function registrarEventos(io: Server, socket: Socket) {
   })
 
   // Mensaje de texto: se guarda en Firestore y se emite solo a la MISMA sala.
-  socket.on('chat:mensaje', async (cuerpo: { texto?: string }, responder?: Respuesta) => {
+  socket.on('chat:mensaje', async (cuerpo: { texto?: unknown }, responder?: Respuesta) => {
     const ok = typeof responder === 'function' ? responder : () => {}
     if (!datos.salaId) return ok(error('NOT_IN_ROOM', 'Primero entra a una sala.'))
-    const texto = String(cuerpo?.texto ?? '').trim()
+    if (typeof cuerpo?.texto !== 'string') return ok(error('VALIDATION_ERROR', 'Escribe un mensaje.'))
+    const texto = cuerpo.texto.trim()
     if (!texto) return ok(error('VALIDATION_ERROR', 'Escribe un mensaje.'))
     if (texto.length > TEXTO_MAX) {
       return ok(error('VALIDATION_ERROR', `El mensaje puede tener máximo ${TEXTO_MAX} caracteres.`))
     }
     try {
+      // La sala pudo eliminarse mientras el usuario seguía conectado: no se guardan mensajes sin sala.
+      if (!(await obtenerSala(datos.salaId))) return ok(error('ROOM_NOT_FOUND', 'La sala ya no existe.'))
       const mensaje = await guardarMensaje(datos.salaId, datos.usuario, texto)
       io.to(nombreCanal(datos.salaId)).emit('chat:mensaje', mensaje)
       ok({ ok: true, mensaje })
