@@ -1,6 +1,13 @@
 import type { Server, Socket } from 'socket.io'
 import type { Autor } from './datos'
 
+// Sprint 6: aviso para cuando alguien entra o sale de la llamada (eventos.ts lo usa para reenviar la presencia del salón).
+// Se registra desde afuera para no importar eventos.ts aquí (evita el ciclo y deja probar este archivo solo).
+let alCambiarLlamada: (io: Server, salaId: string) => void = () => {}
+export function cuandoCambieLaLlamada(fn: (io: Server, salaId: string) => void) {
+  alCambiarLlamada = fn
+}
+
 // TS-03: señalización de WebRTC. El video y el audio viajan directo entre los navegadores (P2P, malla);
 // este servidor solo retransmite las ofertas, respuestas y candidatos ICE entre los participantes de una sala.
 
@@ -74,7 +81,10 @@ export function salirDeLlamada(io: Server, socket: Socket) {
     io.to(canal(d.salaId)).except(socket.id).emit('rtc:pantalla', { id: socket.id, usuario: d.usuario, activa: false })
   }
   d.pantalla = false
-  if (d.salaId) io.to(canal(d.salaId)).except(socket.id).emit('rtc:salio', { id: socket.id, usuario: d.usuario })
+  if (d.salaId) {
+    io.to(canal(d.salaId)).except(socket.id).emit('rtc:salio', { id: socket.id, usuario: d.usuario })
+    alCambiarLlamada(io, d.salaId) // Sprint 6: el salón ve cuántos quedan en la llamada
+  }
 }
 
 export function registrarWebRTC(io: Server, socket: Socket) {
@@ -106,6 +116,7 @@ export function registrarWebRTC(io: Server, socket: Socket) {
       const presentador = otros.find((p) => p.pantalla)
       ok({ ok: true, yo: socket.id, participantes: otros, presentando: presentador?.id ?? null })
       socket.to(canal(d.salaId)).emit('rtc:entro', resumen(socket))
+      alCambiarLlamada(io, d.salaId) // Sprint 6: el salón ve que alguien entró a la llamada
     } catch (e) {
       console.error('Error al entrar a la videollamada:', e)
       ok(error('UNAVAILABLE', 'No pudimos entrar a la videollamada. Intenta de nuevo.'))
