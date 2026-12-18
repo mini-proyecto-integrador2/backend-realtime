@@ -40,6 +40,11 @@ a2.on("sala:eliminada", (e) => eventos.eliminadaA2.push(e));
 b2.on("sala:actualizada", (e) => eventos.actualizadaB2.push(e));
 b2.on("sala:eliminada", (e) => eventos.eliminadaB2.push(e));
 
+// El usuario 2 debe ser miembro de ambas salas: se une primero por la API.
+const unionA = await api("POST", `/salas/${SALA_A}/unirse`, TOKEN_2);
+const unionB = await api("POST", `/salas/${SALA_B}/unirse`, TOKEN_2);
+verificar("Usuario 2 se une a las salas por la API", unionA.status === 200 && unionB.status === 200, `${unionA.status}/${unionB.status}`);
+
 await emitir(a1, "sala:unirse", { salaId: SALA_A });
 await emitir(a2, "sala:unirse", { salaId: SALA_A });
 await emitir(b2, "sala:unirse", { salaId: SALA_B });
